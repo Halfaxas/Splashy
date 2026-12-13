@@ -17,6 +17,28 @@ use tauri::{
     Emitter, Manager,
 };
 
+fn set_macos_dock_visible(app: &tauri::AppHandle, visible: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let policy = if visible {
+            tauri::ActivationPolicy::Regular
+        } else {
+            tauri::ActivationPolicy::Accessory
+        };
+        let _ = app.set_activation_policy(policy);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, visible);
+}
+
+fn show_main_window(app: &tauri::AppHandle) {
+    set_macos_dock_visible(app, true);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("debug")).init();
     log::info!("Starting wallpaper app");
@@ -33,10 +55,7 @@ fn main() {
         .on_menu_event(|app, event| {
             match event.id.as_ref() {
                 "open_settings" => {
-                    if let Some(w) = app.get_webview_window("main") {
-                        let _ = w.show();
-                        let _ = w.set_focus();
-                    }
+                    show_main_window(app);
                     let _ = app.emit("navigate-view", "settings");
                 }
                 "refresh_wallpaper_app_menu" => {
@@ -105,6 +124,8 @@ fn main() {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.show();
                 }
+            } else {
+                set_macos_dock_visible(app.handle(), false);
             }
 
             scheduler::run_startup_sync();
@@ -137,16 +158,10 @@ fn main() {
                         let _ = app.emit("trigger-ui-refresh", ());
                     }
                     "open" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
+                        show_main_window(app);
                     }
                     "tray_settings" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
+                        show_main_window(app);
                         let _ = app.emit("navigate-view", "settings");
                     }
                     "quit" => app.exit(0),
@@ -161,6 +176,7 @@ fn main() {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window_clone.hide();
+                    set_macos_dock_visible(window_clone.app_handle(), false);
                 }
             });
 
