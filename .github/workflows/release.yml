@@ -93,3 +93,26 @@ jobs:
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
           args: ${{ matrix.args }}
+          # Written once by the updater-json job below; parallel builds
+          # rewriting it at the same moment would race.
+          uploadUpdaterJson: false
+
+  updater-json:
+    # Runs only when every build succeeded, so latest.json never lists a
+    # partial set of platforms. After re-running a failed build, it runs then.
+    needs: [create-release, build]
+    permissions:
+      contents: write
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write latest.json
+        uses: actions/github-script@v7
+        env:
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        with:
+          script: |
+            const run = require('./.github/scripts/updater-json.cjs');
+            await run({ github, context, core, releaseId: Number(process.env.RELEASE_ID) });
